@@ -1,0 +1,71 @@
+[project]
+name = "chorus"
+version = "0.1.0"
+description = "Curriculum-assessment alignment auditor: checks whether a syllabus, teaching materials, and past papers agree."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+
+# Core: API, graph, storage, ingestion. Deliberately excludes torch/sentence-transformers
+# so the test suite structurally cannot load a model. See [project.optional-dependencies].
+dependencies = [
+    "fastapi==0.141.1",
+    "uvicorn[standard]==0.52.1",
+    "python-multipart==0.0.32",
+    "langgraph==1.2.10",
+    "langgraph-checkpoint-sqlite==3.1.1",
+    "sqlmodel==0.0.39",
+    "pydantic-settings==2.14.2",
+    "structlog==26.1.0",
+    "chromadb==1.5.9",
+    "rank-bm25==0.2.2",
+    "pypdf==6.14.2",
+    "python-docx==1.2.0",
+]
+
+[project.optional-dependencies]
+# The ~2.5GB half. Kept out of core so `uv sync` for development and CI stays fast,
+# and so an accidental model load in a unit test fails at import rather than silently
+# downloading 440MB.
+ml = [
+    "torch==2.13.0",
+    "sentence-transformers==5.6.1",
+]
+# Optional LLM path (Phase 6). Arrives transitively with `ml`, pinned here so the
+# `llm` backend can be installed without the local model stack.
+hf = [
+    "huggingface-hub==1.26.0",
+]
+dev = [
+    "pytest==9.1.1",
+    "pytest-asyncio==1.4.0",
+    "httpx==0.28.1",
+    "ruff==0.16.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["chorus"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ANN"]
+ignore = [
+    "ANN401",  # allow Any where a genuinely untyped boundary exists (e.g. graph state dicts)
+    "B008",    # FastAPI Depends()/File() in defaults is the framework idiom
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN"]
+"scripts/*" = ["ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore::DeprecationWarning"]
