@@ -1,0 +1,48 @@
+CS3011 Lecture Slides - Weeks 1 to 9
+
+Week 1: The Relational Model
+A relation is a set of tuples over a defined schema. Attributes are named and typed.
+Keys uniquely identify tuples. We introduce selection, projection, union, set
+difference, Cartesian product, and join as the primitive operators of relational
+algebra. Worked examples build queries by composing these operators.
+
+Week 2: Relational Algebra in Practice
+Translating English requirements into relational algebra expressions. Composing
+selection and projection over joins. Equivalence of expressions and why the order of
+operations changes the amount of intermediate data produced.
+
+Week 3: Functional Dependencies
+A functional dependency X -> Y holds when any two tuples agreeing on X also agree on
+Y. Closure of an attribute set. Computing candidate keys from a set of dependencies.
+Armstrong's axioms: reflexivity, augmentation, transitivity.
+
+Week 4: Normalization
+Update, insertion, and deletion anomalies motivate decomposition. First, second, and
+third normal form. Boyce-Codd normal form and when it differs from 3NF. Lossless-join
+decomposition and dependency preservation. Worked example: decomposing a schema that
+stores supplier, part, and city together.
+
+Week 5: Entity-Relationship Modelling
+Entities, attributes, and relationships. Cardinality and participation constraints.
+Weak entities and identifying relationships. Mapping an ER diagram to relational
+tables, including how many-to-many relationships become junction tables.
+
+Week 6: Physical Storage
+Pages, records, and file organisation. Heap files versus sorted files. The cost of a
+full scan measured in page reads.
+
+Week 7: Indexing
+B+ tree structure and height. Clustered versus unclustered indexes. Hash indexes and
+their limitations for range queries. When an index helps and when a full scan is
+cheaper.
+
+Week 8: Query Cost Estimation
+Selectivity estimation from histograms. Estimating the cost of nested loop, sort
+merge, and hash joins. Comparing candidate execution plans by estimated page reads.
+
+Week 9: Revision
+Consolidation of the relational model, functional dependencies, normalization,
+ER modelling, indexing, and query cost estimation.
+
+Note: transaction isolation and concurrency control were scheduled for Week 10 but
+were not delivered this session.

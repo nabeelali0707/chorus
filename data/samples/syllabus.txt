@@ -1,0 +1,14 @@
+CS3011 - Database Systems
+Course Learning Outcomes
+
+On successful completion of this course, students will be able to:
+
+CLO1: Explain the relational model and apply relational algebra to query design.
+
+CLO2: Understand and apply normalization to design schemas free of update anomalies.
+
+CLO3: Construct entity-relationship diagrams and map them to relational schemas.
+
+CLO4: Evaluate index structures and estimate the cost of query execution plans.
+
+CLO5: Describe transaction isolation levels and diagnose concurrency anomalies.

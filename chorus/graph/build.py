@@ -47,7 +47,7 @@ def build_objective_subgraph() -> StateGraph:
     return builder
 
 
-def fan_out(state: RunState) -> list[Send]:
+def fan_out(state: RunState) -> list[Send] | list[str]:
     """Dispatch one subgraph invocation per objective.
 
     Returning `Send` objects from a conditional edge is what lets the width depend
@@ -55,11 +55,21 @@ def fan_out(state: RunState) -> list[Send]:
     """
     objectives = state.get("objectives") or []
     logger.info("fan_out", count=len(objectives))
+
+    if not objectives:
+        # No decomposable objectives is a valid, if useless, run. Returning an empty
+        # list would strand the graph with nowhere to go, so route straight to review.
+        return ["review"]
+
     return [
         Send(
             OBJECTIVE_WORKER,
             {
                 **obj,
+                # `Send` dispatches an isolated state, so anything a branch needs from
+                # the parent must be copied in explicitly - `course_id` above all,
+                # since without it retrieval has no corpus to search.
+                "course_id": state.get("course_id"),
                 "retry_count": obj.get("retry_count", 0),
                 "search_strategy": obj.get("search_strategy", "default"),
             },

@@ -46,7 +46,20 @@ class Settings(BaseSettings):
 
     # -- Models ------------------------------------------------------------
     embedding_model: str = "BAAI/bge-base-en-v1.5"
+
     cross_encoder_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    """KNOWN INADEQUATE - see "Choosing a cross-encoder" in the README.
+
+    This is a web-search reranker (terse query -> answer passage). On
+    objective-vs-exam-question pairs it saturates at its floor, scoring pairs it
+    should accept (-11.22, -11.43) indistinguishably from pairs it should reject
+    (-11.42, -11.41), so no threshold separates them. Measured 0/10 on the fixtures
+    against a 6/10 no-model baseline.
+
+    It remains the default only because it is small and reliably downloadable.
+    `BAAI/bge-reranker-base` is the recommended replacement; verify any candidate
+    with `scripts/compare_cross_encoders.py` before trusting it.
+    """
     device: Device = "auto"
     embed_batch_size: int = 32
     cross_encoder_batch_size: int = 16
@@ -71,7 +84,22 @@ class Settings(BaseSettings):
     threshold_min_score: float = Field(default=0.5, ge=0.0, le=1.0)
     """Minimum fused retrieval score for the `threshold` baseline to call something covered."""
     cross_encoder_accept: float = 0.0
-    """Cross-encoder logit above which a candidate is considered covering/assessing."""
+    """Cross-encoder score above which a candidate is considered covering/assessing."""
+
+    cross_encoder_margin_scale: float = 0.35
+    """Scales the score margin before the sigmoid that produces confidence.
+
+    Must be retuned whenever the cross-encoder model changes, because checkpoints
+    disagree wildly about output range: rerankers emit logits spanning roughly
+    -11..+11, while STS models emit 0..1. A scale suited to one is off by more than
+    an order of magnitude for the other, and the failure is silent - every judgement
+    lands near 0.5, nothing clears the confidence gate, and every objective is
+    retried to exhaustion and filed as `unresolved`.
+
+    Rule of thumb: pick `scale` so that a *meaningful* margin for your model maps to
+    ~0.8 confidence, i.e. `scale ~= 1.4 / typical_margin`. For logit models that is
+    ~0.35; for 0..1 models, ~14.
+    """
 
     # -- Retry gate --------------------------------------------------------
     max_retries: int = Field(default=3, ge=0)

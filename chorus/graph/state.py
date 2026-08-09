@@ -57,6 +57,10 @@ class ObjectiveState(TypedDict, total=False):
     text: str
     bloom_level: str | None
 
+    course_id: str
+    """Carried into each fanned-out branch so retrieval knows which corpus to search.
+    `Send` dispatches an isolated state, so a branch cannot read it from the parent."""
+
     material_hits: list[Evidence]
     paper_hits: list[Evidence]
 
@@ -120,6 +124,10 @@ class RunState(TypedDict, total=False):
 
     run_id: str
     course_id: str
+
+    syllabus_text: str
+    """Extracted by `ingest` and consumed by `decompose`. Held in state rather than
+    re-read from disk so decompose stays a pure function of what ingest produced."""
 
     objectives: Annotated[list[ObjectiveState], merge_objectives]
 

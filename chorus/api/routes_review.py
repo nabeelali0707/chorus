@@ -18,6 +18,7 @@ from sqlmodel import select
 
 from chorus.api.deps import SessionDep
 from chorus.api.schemas import ResumeOut, ReviewDecisionOut, ReviewOut, ReviewSubmit
+from chorus.graph.nodes.review import resume_payload
 from chorus.log import get_logger
 from chorus.runtime import get_runtime
 from chorus.store.entities import ReviewDecision, Run, RunStatus
@@ -146,7 +147,9 @@ async def resume_run(run_id: str, session: SessionDep) -> ResumeOut:
     session.add(run)
     session.commit()
 
-    get_runtime().spawn(run_id, Command(resume=resolutions))
+    # Wrapped so the payload is truthy even with zero decisions - a bare `{}` is
+    # treated by LangGraph as "no resume value" and the run would pause again.
+    get_runtime().spawn(run_id, Command(resume=resume_payload(resolutions)))
     logger.info("run.resumed", run_id=run_id, resolved=len(resolutions))
 
     return ResumeOut(run_id=run_id, status=RunStatus.RUNNING, resumed_with=resolutions)

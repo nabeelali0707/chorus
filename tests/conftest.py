@@ -18,6 +18,10 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from chorus import log
 from chorus.config import Settings, get_settings
 from chorus.graph.build import build_graph
+from chorus.models.classifiers import FakeClassifier
+from chorus.models.cross_encoder import FakeCrossEncoder
+from chorus.models.embedder import FakeEmbedder
+from chorus.models.registry import ModelRegistry, reset_registry
 from chorus.store import db
 
 
@@ -26,7 +30,7 @@ def _logging() -> None:
     log.configure_logging("WARNING", "console")
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
     """Settings pointed at a throwaway directory, with the real `.env` ignored.
 
@@ -72,6 +76,65 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Settin
     yield cfg
     db.reset_engine()
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def fake_models(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> Iterator[ModelRegistry]:
+    """Install a registry holding fakes, so no test can load a real model.
+
+    Autouse and unconditional. Keeping torch out of the core dependencies protects the
+    suite only while the `ml` extra is uninstalled; once a developer installs it, the
+    API lifespan's `registry.warm()` happily downloads 440MB and the suite starts
+    making network calls. Injecting fakes here is what actually holds the line.
+
+    `warm()` is also neutered: it must not resurrect a real model behind the fakes.
+    """
+    reset_registry()
+    registry = ModelRegistry(settings)
+    registry.set_embedder(FakeEmbedder())
+    registry.set_cross_encoder(FakeCrossEncoder())
+    # Default fake judges nothing as covering, so an objective ends `unresolved` and
+    # the retry/review paths get exercised. Tests wanting real verdicts override it.
+    registry.set_classifier(FakeClassifier())
+    monkeypatch.setattr(registry, "warm", lambda: None)
+
+    monkeypatch.setattr("chorus.models.registry._registry", registry, raising=False)
+    monkeypatch.setattr("chorus.models.registry.get_registry", lambda: registry)
+    monkeypatch.setattr("chorus.graph.nodes.ingest.get_registry", lambda: registry)
+    monkeypatch.setattr("chorus.graph.nodes.retrieve.get_registry", lambda: registry)
+    monkeypatch.setattr("chorus.graph.nodes.classify.get_registry", lambda: registry)
+    monkeypatch.setattr("chorus.runtime.get_registry", lambda: registry)
+
+    yield registry
+    reset_registry()
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail loudly on any outbound HTTP.
+
+    A test that silently reaches the network is worse than one that fails: it passes
+    on a connected machine and breaks in CI, and here it would also mean a model was
+    being downloaded when the suite claims it loads none.
+
+    Loopback is deliberately still allowed: asyncio's event loop uses a local
+    socketpair on Windows, and blocking that breaks every async test rather than
+    catching anything real.
+    """
+    import socket
+
+    original = socket.socket.connect
+
+    def guarded(self: socket.socket, address: object, *args: object) -> object:
+        host = address[0] if isinstance(address, tuple) and address else ""
+        if host in {"127.0.0.1", "::1", "localhost", "0.0.0.0"}:  # noqa: S104
+            return original(self, address, *args)
+        raise AssertionError(
+            f"Test attempted an outbound network call to {host!r}. The suite must load "
+            "no models and reach no services; inject a fake instead."
+        )
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)
 
 
 @pytest.fixture

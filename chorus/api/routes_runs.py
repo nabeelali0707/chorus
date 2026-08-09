@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import csv
-import io
-
 from fastapi import APIRouter, HTTPException, Response, status
 
 from chorus.api.deps import SessionDep, SettingsDep
 from chorus.api.schemas import ObjectiveOut, RunCreate, RunOut
+from chorus.graph.nodes.compile import matrix_to_csv
 from chorus.log import get_logger
 from chorus.runtime import get_runtime
 from chorus.store.entities import Course, Run, RunStatus
@@ -94,46 +92,10 @@ def get_matrix_csv(run_id: str, session: SessionDep) -> Response:
             f"Matrix is not available yet; run status is '{run.status}'.",
         )
 
-    buffer = io.StringIO()
-    writer = csv.writer(buffer, lineterminator="\n")
-    writer.writerow(MATRIX_CSV_COLUMNS)
-    for row in run.matrix.get("objectives", []):
-        writer.writerow(matrix_row_to_csv(row))
-
+    # Rendered from the same `matrix` dict the JSON endpoint returns, so the two
+    # exports cannot drift apart.
     return Response(
-        content=buffer.getvalue(),
+        content=matrix_to_csv(run.matrix),
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="matrix_{run_id}.csv"'},
     )
-
-
-MATRIX_CSV_COLUMNS = (
-    "objective_id",
-    "text",
-    "bloom_level",
-    "verdict",
-    "confidence",
-    "human_override",
-    "material_evidence_count",
-    "paper_evidence_count",
-    "reasoning",
-)
-
-
-def matrix_row_to_csv(row: dict) -> list[str]:
-    """Flatten one matrix row for CSV.
-
-    Evidence lists collapse to counts: a CSV cell cannot hold structured evidence,
-    and a reviewer who needs the snippets should be reading the JSON.
-    """
-    return [
-        row.get("objective_id") or "",
-        row.get("text") or "",
-        row.get("bloom_level") or "",
-        row.get("verdict") or "",
-        "" if row.get("confidence") is None else f"{row['confidence']:.4f}",
-        "true" if row.get("human_override") else "false",
-        str(len(row.get("material_evidence") or [])),
-        str(len(row.get("paper_evidence") or [])),
-        row.get("reasoning") or "",
-    ]

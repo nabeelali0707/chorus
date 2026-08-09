@@ -1,0 +1,29 @@
+CS3011 - Database Systems
+Final Examination, 2025
+Answer all questions. Total 100 marks.
+
+Q1. Define a relation and a relational schema. Using the operators of relational
+algebra, write an expression returning the names of all students enrolled in more
+than one course. [15 marks]
+
+Q2. Given R(A, B, C, D) with the functional dependencies A -> B, B -> C, and A -> D,
+identify the candidate keys. Decompose R so that no non-key attribute depends on
+another non-key attribute, and justify that your decomposition is lossless.
+[20 marks]
+
+Q3. An online store keeps supplier name, supplier city, part number, and part price
+in a single table. Explain what goes wrong when a supplier relocates, and restructure
+the design so that the problem cannot occur. [15 marks]
+
+Q4. Draw an entity-relationship diagram for a library that lends copies of books to
+members, then map your diagram to relational tables. State the cardinality of each
+relationship. [20 marks]
+
+Q5. Two transactions run concurrently under READ COMMITTED. Transaction T1 reads a
+row, T2 updates and commits that row, and T1 reads it again within the same
+transaction. Name the anomaly T1 observes, explain why READ COMMITTED permits it, and
+state which isolation level prevents it. [15 marks]
+
+Q6. A query filters a ten-million-row table on an unindexed column returning roughly
+2 percent of rows. Estimate the page reads for a full scan versus a clustered index
+scan, and recommend one. [15 marks]

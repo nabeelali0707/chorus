@@ -38,10 +38,17 @@ class ModelRegistry:
 
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings or get_settings()
-        self._lock = threading.Lock()
+        # Reentrant, and it must be: `vector_store()` holds the lock while calling
+        # `embedder()`, which takes it again. With a plain Lock that self-deadlocks.
+        # The whole test suite missed it, because `embedder()` returns before touching
+        # the lock when a model is already cached - and tests always inject fakes. Only
+        # the real cold-start path, where the embedder is genuinely constructed, hangs.
+        self._lock = threading.RLock()
         self._embedder: Any | None = None
         self._cross_encoder: Any | None = None
         self._llm: Any | None = None
+        self._vector_store: Any | None = None
+        self._classifier: Any | None = None
 
     # -- device ------------------------------------------------------------
     def resolve_device(self) -> str:
@@ -106,6 +113,58 @@ class ModelRegistry:
                     )
         return self._cross_encoder
 
+    def classifier(self) -> Any:
+        """The configured classifier backend. Constructed at most once.
+
+        Resolved here rather than per call so a missing HF token degrades the
+        pipeline deterministically at startup instead of mid-run.
+        """
+        if self._classifier is None:
+            with self._lock:
+                if self._classifier is None:
+                    from chorus.models.classifiers import build_classifier
+
+                    backend = self._settings.effective_classifier_backend()
+                    logger.info("registry.build_classifier", backend=backend)
+                    self._classifier = build_classifier(self._settings, registry=self)
+        return self._classifier
+
+    def set_classifier(self, classifier: Any) -> None:
+        """Inject a classifier. For tests."""
+        with self._lock:
+            self._classifier = classifier
+
+    def vector_store(self) -> Any:
+        """The persistent Chroma store. Constructed at most once.
+
+        Depends on the embedder, so requesting it warms that too - which keeps the
+        "models load once" guarantee true for the indexing path as well as retrieval.
+        """
+        if self._vector_store is None:
+            with self._lock:
+                if self._vector_store is None:
+                    from chorus.store.vectors import VectorStore
+
+                    path = self._settings.resolve(self._settings.chroma_path)
+                    logger.info("registry.load_vector_store", path=str(path))
+                    self._vector_store = VectorStore(path, self.embedder())
+        return self._vector_store
+
+    def set_embedder(self, embedder: Any) -> None:
+        """Inject an embedder. For tests, which must not load a real model.
+
+        Also clears any vector store built on the previous embedder, since a store
+        holding vectors of one dimensionality cannot serve queries from another.
+        """
+        with self._lock:
+            self._embedder = embedder
+            self._vector_store = None
+
+    def set_cross_encoder(self, scorer: Any) -> None:
+        """Inject a cross-encoder. For tests."""
+        with self._lock:
+            self._cross_encoder = scorer
+
     def warm(self) -> None:
         """Pre-load models at startup so the first run does not pay for it.
 
@@ -125,6 +184,8 @@ class ModelRegistry:
             self._embedder = None
             self._cross_encoder = None
             self._llm = None
+            self._vector_store = None
+            self._classifier = None
 
 
 _registry: ModelRegistry | None = None

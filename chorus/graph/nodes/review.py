@@ -26,6 +26,33 @@ from chorus.log import get_logger
 logger = get_logger(__name__)
 
 
+RESOLUTIONS_KEY = "resolutions"
+
+
+def resume_payload(resolutions: dict[str, str]) -> dict:
+    """Wrap resolutions for `Command(resume=...)`.
+
+    The wrapper exists for one reason: **an empty resume value does not resume.**
+    LangGraph treats a falsy payload as "no value supplied", so `Command(resume={})`
+    restarts the node and interrupts again - leaving a run stuck in `awaiting_review`
+    forever with no error to explain it. That is a reachable state: a reviewer is
+    entitled to resume having decided nothing, accepting `unresolved` for everything.
+
+    Wrapping makes the payload always truthy, so resuming with zero decisions works.
+    """
+    return {RESOLUTIONS_KEY: dict(resolutions)}
+
+
+def _unwrap(answer: object) -> dict[str, str]:
+    """Read resolutions back out, tolerating a bare mapping."""
+    if not isinstance(answer, dict):
+        return {}
+    inner = answer.get(RESOLUTIONS_KEY)
+    if isinstance(inner, dict):
+        return inner
+    return {k: v for k, v in answer.items() if isinstance(v, str)}
+
+
 def _review_payload(state: RunState) -> dict:
     """Build the packet shown to a reviewer. Pure: safe to recompute on resume."""
     flagged = [
@@ -64,9 +91,10 @@ def review(state: RunState) -> dict:
     logger.info("review.interrupt", flagged=len(flagged_ids))
 
     # --- Nothing above this line may have side effects. ---
-    resolutions: dict[str, str] = interrupt(payload) or {}
+    answer = interrupt(payload)
 
-    logger.info("review.resumed", resolved=len(resolutions))
+    logger.info("review.resumed", resolved=len(_unwrap(answer)))
+    resolutions = _unwrap(answer)
 
     objectives = []
     for obj in state.get("objectives", []):

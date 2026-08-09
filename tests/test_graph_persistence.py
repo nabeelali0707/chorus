@@ -94,6 +94,39 @@ async def test_partial_resolution_leaves_the_rest_unresolved(graph) -> None:
     assert by_id["o0"]["human_override"] is False
 
 
+async def test_resume_with_no_decisions_still_finishes(graph) -> None:
+    """A reviewer may resume having decided nothing, accepting `unresolved` throughout.
+
+    This is a trap in LangGraph rather than a hypothetical: a falsy resume value is
+    read as "no value supplied", so a bare `Command(resume={})` restarts the node and
+    interrupts *again* — parking the run in `awaiting_review` forever with no error to
+    explain it. `resume_payload` wraps the map so it is always truthy.
+    """
+    from chorus.graph.nodes.review import resume_payload
+
+    await graph.ainvoke(initial_state(), CONFIG)
+
+    result = await graph.ainvoke(Command(resume=resume_payload({})), CONFIG)
+
+    assert "__interrupt__" not in result, "empty resume must not re-interrupt"
+    assert result["matrix"]["summary"] == {"unresolved": 3}
+    assert not any(row["human_override"] for row in result["matrix"]["objectives"])
+
+
+async def test_resume_payload_survives_the_round_trip(graph) -> None:
+    from chorus.graph.nodes.review import resume_payload
+
+    await graph.ainvoke(initial_state(), CONFIG)
+
+    result = await graph.ainvoke(
+        Command(resume=resume_payload({"o1": "tested_not_taught"})), CONFIG
+    )
+
+    by_id = {row["objective_id"]: row for row in result["matrix"]["objectives"]}
+    assert by_id["o1"]["verdict"] == "tested_not_taught"
+    assert by_id["o1"]["human_override"] is True
+
+
 async def test_resume_survives_process_restart(tmp_path: Path, settings) -> None:
     """Pause under one saver, resume under a completely fresh one.
 
